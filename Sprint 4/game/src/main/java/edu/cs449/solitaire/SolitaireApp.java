@@ -4,7 +4,9 @@ import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.FileDialog;
 import java.awt.Font;
+import java.awt.Frame;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
@@ -13,6 +15,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Random;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -152,14 +155,20 @@ public final class SolitaireApp {
 
   private void update(String message) {
     SolitaireGame game = activeGame();
+    boolean recordingEnabled = session.recording().isPresent();
+    String recordingStatus = "";
+    if (replayGame == null) {
+      recordingStatus = recordingEnabled ? " • Recording on" : " • Recording off";
+    }
     counts.setText(game.shape() + " • Size " + game.size() + " • " + activeMode()
-        + " • Pegs: " + game.pegCount() + " • Moves: " + game.moveCount());
+        + " • Pegs: " + game.pegCount() + " • Moves: " + game.moveCount() + recordingStatus);
     if (replayGame != null) {
       status.setText(message);
     } else {
       status.setText(game.isOver()
           ? "Game over — " + game.pegCount() + " pegs remaining. " + game.result()
-              + ". Save the recording or click New Game."
+              + (recordingEnabled ? ". Save the recording or click New Game."
+                  : ". Click New Game to play again.")
           : message);
     }
     board.repaint();
@@ -237,29 +246,33 @@ public final class SolitaireApp {
 
   private void saveRecording() {
     if (replayGame != null) {
-      update("Start a New Game before saving a new recording.");
+      status.setText("This is a replay. Start a New Game to record another game.");
       return;
     }
     GameRecording recording = session.recording().orElse(null);
     if (recording == null) {
-      update("Select Record this game, then click New Game before playing.");
+      status.setText("Recording was off for this game. Check Record this game, then click New Game.");
       return;
     }
-    JFileChooser chooser = new JFileChooser();
-    chooser.setDialogTitle("Save game recording");
-    chooser.setSelectedFile(new java.io.File("peg-solitaire-recording.txt"));
-    if (chooser.showSaveDialog(board) != JFileChooser.APPROVE_OPTION) {
-      return;
-    }
-    Path path = chooser.getSelectedFile().toPath();
-    if (!path.getFileName().toString().toLowerCase().endsWith(".txt")) {
-      path = Path.of(path.toString() + ".txt");
-    }
+    FileDialog dialog = new FileDialog((Frame) SwingUtilities.getWindowAncestor(board),
+        "Save game recording", FileDialog.SAVE);
     try {
+      dialog.setFile("peg-solitaire-recording.txt");
+      dialog.setVisible(true);
+      String fileName = dialog.getFile();
+      if (fileName == null) {
+        return;
+      }
+      if (!fileName.toLowerCase(Locale.ROOT).endsWith(".txt")) {
+        fileName += ".txt";
+      }
+      Path path = Path.of(dialog.getDirectory(), fileName);
       recording.save(path);
       status.setText("Recording saved to " + path.getFileName() + ".");
-    } catch (IOException exception) {
+    } catch (IOException | RuntimeException exception) {
       status.setText("Could not save recording: " + exception.getMessage());
+    } finally {
+      dialog.dispose();
     }
   }
 
